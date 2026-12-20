@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#00b773">
+<meta name="referrer" content="no-referrer">
+<title>Crossover</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<style>
+  html, body { margin: 0; height: 100%; background: #00b773; overflow: hidden; }
+  iframe { position: fixed; inset: 0; width: 100%; height: 100%; border: 0; background: #fff; }
+  #wait { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+          gap: 18px; color: #fff; font: 16px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; text-align: center; padding: 24px; }
+  #wait img { width: 96px; height: 96px; }
+  #help { display: none; max-width: 320px; }
+  #help a { display: inline-block; margin-top: 12px; padding: 10px 18px; border-radius: 999px; background: #fff; color: #00b773;
+            font-weight: 600; text-decoration: none; }
+  .ready #wait { display: none; }
+  .hidden { visibility: hidden; }
+</style>
+</head>
+<body>
+<div id="wait">
+  <img src="icon-192.png" alt="">
+  <div>Opening Crossover…</div>
+  <div id="help">Still not showing? Your Google sign-in may be needed first.
+    <br><a id="direct" href="https://script.google.com/macros/s/AKfycbwAkUDW6C9iPFIm2dL-f4q54_EmSuu7FOtZosOUC0RhZrqH6ASR3IU1tJ-wQJgkPg1K/exec">Open Crossover directly</a></div>
+</div>
+<iframe id="app" class="hidden" title="Crossover" src="https://script.google.com/macros/s/AKfycbwAkUDW6C9iPFIm2dL-f4q54_EmSuu7FOtZosOUC0RhZrqH6ASR3IU1tJ-wQJgkPg1K/exec" allow="clipboard-write"></iframe>
+<script>
+  // The Crossover script tells this page when it has loaded your numbers.
+  var shown = false;
+  function show() { if (shown) return; shown = true; document.body.className = "ready"; document.getElementById("app").className = ""; }
+  window.addEventListener("message", function (e) {
+    if (/^https:\/\/[a-z0-9-]+-script\.googleusercontent\.com$/.test(e.origin) && e.data && e.data.crossover === "ready") show();
+  });
+  setTimeout(function () { if (!shown) document.getElementById("help").style.display = "block"; }, 8000);
+  if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(function () {});
+</script>
+</body>
+</html>
