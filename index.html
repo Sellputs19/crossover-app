@@ -32,10 +32,62 @@
 <iframe id="app" class="hidden" title="Crossover" src="https://script.google.com/macros/s/AKfycbwAkUDW6C9iPFIm2dL-f4q54_EmSuu7FOtZosOUC0RhZrqH6ASR3IU1tJ-wQJgkPg1K/exec" allow="clipboard-write"></iframe>
 <script>
   // The Crossover script tells this page when it has loaded your numbers.
-  var shown = false;
+  var shown = false, appWin = null, appOrigin = "", pushKey = "";
+  var APP_ORIGIN = /^https:\/\/[a-z0-9-]+-script\.googleusercontent\.com$/;
   function show() { if (shown) return; shown = true; document.body.className = "ready"; document.getElementById("app").className = ""; }
+  function post(msg) { if (appWin && appOrigin) appWin.postMessage(msg, appOrigin); }
+  function pushOK() { return "serviceWorker" in navigator && "PushManager" in window && "Notification" in window; }
+  function keyBytes(k) {
+    var s = atob(k.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((k.length + 3) % 4));
+    var a = new Uint8Array(s.length); for (var i = 0; i < s.length; i++) a[i] = s.charCodeAt(i); return a;
+  }
+  function sameKey(sub, k) {
+    var o = sub && sub.options && sub.options.applicationServerKey; if (!o || !k) return false;
+    var a = new Uint8Array(o), b = keyBytes(k); if (a.length !== b.length) return false;
+    for (var i = 0; i < a.length; i++) if (a[i] !== b[i]) return false; return true;
+  }
+  function deviceName() {
+    var ua = navigator.userAgent;
+    return /Android/.test(ua) ? (/Mobile/.test(ua) ? "Android phone" : "Android tablet") :
+           /Windows/.test(ua) ? "Windows computer" : /Mac/.test(ua) ? "Mac" : "Device";
+  }
+  // Phone alerts: tell Crossover whether alerts are on here, and keep this device's subscription saved.
+  async function pushState(resave) {
+    if (!pushOK()) { post({ crossover: "push-state", state: "unsupported" }); return; }
+    var perm = Notification.permission, sub = null;
+    if (perm === "denied") { post({ crossover: "push-state", state: "denied" }); return; }
+    try {
+      var reg = await navigator.serviceWorker.ready;
+      sub = await reg.pushManager.getSubscription();
+      if (perm === "granted" && pushKey && resave) {
+        if (sub && !sameKey(sub, pushKey)) { await sub.unsubscribe(); sub = null; }
+        if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(pushKey) });
+        post({ crossover: "push-sub", sub: sub.toJSON(), device: deviceName(), fresh: false });
+      }
+    } catch (e) { sub = null; }
+    post({ crossover: "push-state", state: perm === "granted" && sub ? "on" : "off" });
+  }
+  async function enablePush(k) {
+    try {
+      if (!pushOK()) { post({ crossover: "push-error", message: "This browser can't show alerts from Crossover." }); return; }
+      pushKey = k || pushKey;
+      var perm = await Notification.requestPermission();
+      if (perm !== "granted") { post({ crossover: "push-state", state: perm === "denied" ? "denied" : "off" }); return; }
+      var reg = await navigator.serviceWorker.ready;
+      var sub = await reg.pushManager.getSubscription();
+      if (sub && !sameKey(sub, pushKey)) { await sub.unsubscribe(); sub = null; }
+      if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(pushKey) });
+      post({ crossover: "push-sub", sub: sub.toJSON(), device: deviceName(), fresh: true });
+    } catch (e) {
+      post({ crossover: "push-error", message: "Couldn't turn on alerts: " + (e && e.message || e) });
+    }
+  }
   window.addEventListener("message", function (e) {
-    if (/^https:\/\/[a-z0-9-]+-script\.googleusercontent\.com$/.test(e.origin) && e.data && e.data.crossover === "ready") show();
+    if (!APP_ORIGIN.test(e.origin) || !e.data || typeof e.data.crossover !== "string") return;
+    var d = e.data;
+    if (d.crossover === "ready") { appWin = e.source; appOrigin = e.origin; show(); pushState(false); }
+    else if (d.crossover === "push-key" && typeof d.key === "string") { pushKey = d.key; pushState(true); }
+    else if (d.crossover === "push-enable" && typeof d.key === "string") { enablePush(d.key); }
   });
   setTimeout(function () { if (!shown) document.getElementById("help").style.display = "block"; }, 8000);
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(function () {});
