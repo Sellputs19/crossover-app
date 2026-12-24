@@ -11,7 +11,7 @@ self.addEventListener("push", function (e) {
     body: d.body || "New trade alert. Open Crossover for the orders.",
     tag: d.tag || "crossover",
     renotify: true,
-    icon: "icon-192.png",
+    icon: "icon-192-v2.png",
     badge: "badge-96.png",
     data: { url: "./" }
   }));
