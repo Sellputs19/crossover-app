@@ -82,15 +82,29 @@
       post({ crossover: "push-error", message: "Couldn't turn on alerts: " + (e && e.message || e) });
     }
   }
+  // A message counts only if it comes from inside the Crossover frame on this page (Google nests the app one or two
+  // frames deep), and after "ready" only from that same window.
+  function fromApp(src) {
+    var app = document.getElementById("app").contentWindow;
+    for (var w = src, i = 0; w && i < 6; i++) { if (w === app) return true; if (w === w.parent) break; w = w.parent; }
+    return false;
+  }
   window.addEventListener("message", function (e) {
-    if (!APP_ORIGIN.test(e.origin) || !e.data || typeof e.data.crossover !== "string") return;
+    if (!APP_ORIGIN.test(e.origin) || !e.data || typeof e.data.crossover !== "string" || !fromApp(e.source)) return;
     var d = e.data;
+    if (d.crossover !== "ready" && (e.source !== appWin || e.origin !== appOrigin)) return;
     if (d.crossover === "ready") { appWin = e.source; appOrigin = e.origin; show(); pushState(false); }
     else if (d.crossover === "push-key" && typeof d.key === "string") { pushKey = d.key; pushState(true); }
     else if (d.crossover === "push-enable" && typeof d.key === "string") { enablePush(d.key); }
   });
   setTimeout(function () { if (!shown) document.getElementById("help").style.display = "block"; }, 8000);
-  if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(function () {});
+  if ("serviceWorker" in navigator) {
+    navigator.serviceWorker.register("sw.js").catch(function () {});
+    // the service worker says the browser replaced this device's subscription: save the new one
+    navigator.serviceWorker.addEventListener("message", function (e) {
+      if (e.data && e.data.crossover === "sub-changed" && pushKey) pushState(true);
+    });
+  }
 </script>
 </body>
 </html>
